@@ -102,6 +102,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, snap)
             return
 
+        if path == "/api/kline":
+            qs = parse_qs(parsed.query)
+            code = (qs.get("code", [""])[0] or "").strip()
+            if not code:
+                self._send_json(400, {"error": "missing code"})
+                return
+            from db import load_daily_k
+            from qt_realtime import to_tx_symbol
+            sym = to_tx_symbol(code)
+            bars = load_daily_k(sym)[-45:]
+            if not bars:
+                try:
+                    import urllib.request as _ur
+                    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,45,qfq"
+                    raw = _ur.urlopen(url, timeout=6).read().decode("utf-8", errors="ignore")
+                    node = json.loads(raw).get("data", {}).get(sym, {})
+                    kl = node.get("qfqday") or node.get("day") or []
+                    bars = [
+                        {"date": k[0], "open": float(k[1]), "close": float(k[2]), "high": float(k[3]), "low": float(k[4]), "volume": float(k[5])}
+                        for k in kl if len(k) >= 6
+                    ]
+                except Exception:
+                    bars = []
+            self._send_json(200, {"code": code, "bars": bars})
+            return
+
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self):

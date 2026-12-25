@@ -298,9 +298,40 @@
     }
     .card-actions {
       display: grid;
-      grid-template-columns: 1.5fr 1fr;
-      gap: 8px;
+      grid-template-columns: 1.35fr 1fr 1fr;
+      gap: 7px;
     }
+    .kline-wrap {
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      margin-bottom: 12px;
+    }
+    .kline-wrap canvas {
+      inline-size: 100%;
+      block-size: 210px;
+      display: block;
+    }
+    .eval-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .eval-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+    }
+    .eval-cell .ek { color: var(--muted); font-size: 11px; }
+    .eval-cell .ev { font-weight: 800; font-size: 14px; margin-top: 2px; }
+    .bar-track {
+      height: 6px; border-radius: 99px; background: #10141f; overflow: hidden; margin-top: 5px;
+    }
+    .bar-fill { height: 100%; border-radius: 99px; }
 
     /* 模拟盘面板 */
     .card-panel {
@@ -560,6 +591,34 @@
     </div>
   </dialog>
 
+    <!-- 原生模态框：单股深诊（K线图 + 筹码/风控综合评价，借鉴 D-WatchList） -->
+  <dialog id="detailDialog" closedby="any" aria-labelledby="detailDlgTitle" style="inline-size:min(95vw,560px);">
+    <div class="dlg-head">
+      <div>
+        <h1 id="detailDlgTitle">单股 K 线与综合评价</h1>
+        <div id="detailDlgSub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+      </div>
+      <button type="button" class="btn btn-ghost" onclick="document.getElementById('detailDialog').close()">关闭</button>
+    </div>
+
+    <div class="kline-wrap">
+      <div class="row-between" style="font-size:11px;color:var(--muted);margin-bottom:4px;">
+        <span>近 35 日 K 线 · <span style="color:#f5b942;">━ MA5</span> · <span style="color:#5ca8ff;">━ MA20</span></span>
+        <span><span style="color:#f5b942;">┄ 挂买价</span> · <span style="color:#2fd080;">┄ 放弃/止损</span></span>
+      </div>
+      <canvas id="klineCanvas" width="520" height="210"></canvas>
+    </div>
+
+    <div class="eval-grid" id="detailEvalGrid"></div>
+
+    <div class="advice-box" id="detailAdviceBox" style="margin-bottom:12px;"></div>
+
+    <div class="dlg-actions">
+      <a id="dwJumpLink" href="https://zgdlg123-hub.github.io/D-WatchList/" target="_blank" rel="noopener" class="btn" style="text-decoration:none;">🔬 去 D-WatchList 深诊</a>
+      <button type="button" class="btn btn-buy" id="detailBuyBtn">⚡ 按挂单价模拟买入</button>
+    </div>
+  </dialog>
+
   <!-- 原生模态框：5 秒上手说明 -->
   <dialog id="helpDialog" closedby="any" aria-labelledby="helpDlgTitle">
     <div class="dlg-head">
@@ -755,11 +814,14 @@
               <span class="m-chip">竞价额 <b>${Math.round(it.auction_amt_wan || 0)}万</b></span>
               <span class="m-chip">市值 <b>${Number(it.fmv_yi).toFixed(0)}亿</b></span>
               <span class="m-chip">筹码 <b class="${chipCls === 'green' ? 'neg-text' : (chipCls === 'red' ? 'pos-text' : '')}">${it.chip_label || '中性'}</b></span>
+              ${it.sector && it.sector !== '-' ? `<span class="m-chip">题材 <b>${it.sector}</b></span>` : ''}
+              <span class="m-chip">防大面 <b class="neg-text">绿灯✓</b></span>
             </div>
 
             <div class="card-actions">
-              <button type="button" class="btn btn-buy" onclick="openBuyModal(${idx})">⚡ 一键模拟买入</button>
-              <button type="button" class="btn" onclick="copyOrderPlan(${idx})">📋 复制挂单参数</button>
+              <button type="button" class="btn btn-buy" onclick="openBuyModal(${idx})">⚡ 模拟买</button>
+              <button type="button" class="btn btn-gold" onclick="openDetailModal(${idx})">📈 K线评价</button>
+              <button type="button" class="btn" onclick="copyOrderPlan(${idx})">📋 复制</button>
             </div>
           </article>
         `;
@@ -863,7 +925,15 @@
           renderMarket({ date: '-', temp: 50, mode: '离线' }, []);
           renderPicks([]);
         }
-        renderPortfolio(lsToSnapshot(lsLoad()));
+        const lsData = lsLoad();
+        const codes = (lsData.positions || []).map(p => p.code);
+        if (codes.length) {
+          const quotes = await fetchQuotesJSONP(codes);
+          lsData.positions.forEach(p => {
+            if (quotes[p.code] && quotes[p.code].price > 0) p.cur_price = quotes[p.code].price;
+          });
+        }
+        renderPortfolio(lsToSnapshot(lsData));
       }
       updateClockAndPhase();
     }
@@ -1002,7 +1072,15 @@
         if (j.ok) renderPortfolio(j.portfolio);
       } else {
         localStorage.removeItem(LS_KEY);
-        renderPortfolio(lsToSnapshot(lsLoad()));
+        const lsData = lsLoad();
+        const codes = (lsData.positions || []).map(p => p.code);
+        if (codes.length) {
+          const quotes = await fetchQuotesJSONP(codes);
+          lsData.positions.forEach(p => {
+            if (quotes[p.code] && quotes[p.code].price > 0) p.cur_price = quotes[p.code].price;
+          });
+        }
+        renderPortfolio(lsToSnapshot(lsData));
       }
       showToast('模拟盘已重置为 ¥100,000');
     }
@@ -1013,6 +1091,218 @@
       const a = it.advice || {};
       const txt = `${it.code} ${it.name} | ${a.priority_label} | 建议挂买价 ¥${a.limit_price} | ${a.suggested_shares}股 | 放弃线<¥${a.abandon_price} | 止损¥${a.stop_loss_price} | ${a.buy_window}`;
       navigator.clipboard?.writeText(txt).then(() => showToast('📋 已复制挂单指令，可直接切券商 APP 下单！'));
+    }
+
+    // 纯手机 5G 模式下直接通过腾讯 JSONP 拉取持仓实时现价（不依赖电脑！）
+    function fetchQuotesJSONP(codes) {
+      return new Promise((resolve) => {
+        if (!codes || !codes.length) return resolve({});
+        const syms = [...new Set(codes)].map(c => (c.startsWith('6') ? 'sh' : 'sz') + c);
+        const s = document.createElement('script');
+        s.src = `https://qt.gtimg.cn/q=${syms.join(',')}`;
+        s.charset = 'gbk';
+        const timer = setTimeout(() => { s.remove(); resolve({}); }, 4000);
+        s.onload = () => {
+          clearTimeout(timer);
+          const out = {};
+          for (const sym of syms) {
+            const raw = window['v_' + sym];
+            if (!raw) continue;
+            const p = raw.split('~');
+            if (p.length > 35) {
+              const cur = parseFloat(p[3]) || parseFloat(p[5]) || 0;
+              const prev = parseFloat(p[4]) || cur;
+              out[sym.slice(2)] = { price: cur, pct: prev > 0 ? +((cur - prev) / prev * 100).toFixed(2) : 0 };
+            }
+          }
+          s.remove();
+          resolve(out);
+        };
+        s.onerror = () => { clearTimeout(timer); s.remove(); resolve({}); };
+        document.head.appendChild(s);
+      });
+    }
+
+    // 纯手机 5G 拉取 35 日 K 线（本地优先 /api/kline，手机云端自动切腾讯直连）
+    async function loadKlineBars(code) {
+      if (IS_LOCAL_API) {
+        try {
+          const r = await fetch(`/api/kline?code=${code}`);
+          if (r.ok) {
+            const j = await r.json();
+            if (j.bars && j.bars.length) return j.bars;
+          }
+        } catch {}
+      }
+      // 手机云端通过腾讯公开 JSON 接口拉 35 日前复权 K 线
+      const sym = (code.startsWith('6') ? 'sh' : 'sz') + code;
+      try {
+        const res = await fetch(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},day,,,38,qfq`);
+        const j = await res.json();
+        const node = (j.data && j.data[sym]) || {};
+        const kl = node.qfqday || node.day || [];
+        return kl.map(k => ({ date: k[0], open: +k[1], close: +k[2], high: +k[3], low: +k[4], volume: +k[5] }));
+      } catch {
+        return [];
+      }
+    }
+
+    function drawKlineCanvas(bars, limitPrice, abandonPrice, stopPrice) {
+      const cv = document.getElementById('klineCanvas');
+      const ctx = cv.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth || 480;
+      const h = 210;
+      cv.width = w * dpr;
+      cv.height = h * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      if (!bars || !bars.length) {
+        ctx.fillStyle = '#8e9ab2';
+        ctx.font = '13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('暂无历史 K 线数据（请检查网络）', w / 2, h / 2);
+        return;
+      }
+
+      const data = bars.slice(-35);
+      const padL = 8, padR = 54, padT = 12, padB = 22;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      let hi = Math.max(...data.map(b => b.high), limitPrice || 0);
+      let lo = Math.min(...data.map(b => b.low), stopPrice || Infinity);
+      if (!isFinite(lo)) lo = Math.min(...data.map(b => b.low));
+      const span = Math.max(0.01, (hi - lo) * 1.08);
+      const mid = (hi + lo) / 2;
+      hi = mid + span / 2;
+      lo = mid - span / 2;
+      const yOf = p => padT + (hi - p) / (hi - lo) * plotH;
+
+      // 网格与右侧价格标尺
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = '#8e9ab2';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'left';
+      for (let g = 0; g <= 3; g++) {
+        const pv = hi - (hi - lo) * g / 3;
+        const yy = yOf(pv);
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+        ctx.fillText(pv.toFixed(2), w - padR + 5, yy + 3);
+      }
+
+      // 画蜡烛
+      const step = plotW / data.length;
+      const cw = Math.max(3, step * 0.62);
+      data.forEach((b, i) => {
+        const cx = padL + i * step + step / 2;
+        const up = b.close >= b.open;
+        const col = up ? '#ff5c6c' : '#2fd080';
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(cx, yOf(b.high));
+        ctx.lineTo(cx, yOf(b.low));
+        ctx.stroke();
+        const top = yOf(Math.max(b.open, b.close));
+        const bot = yOf(Math.min(b.open, b.close));
+        ctx.fillRect(cx - cw / 2, top, cw, Math.max(1.5, bot - top));
+      });
+
+      // MA5 / MA20 均线
+      function drawMA(period, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < data.length; i++) {
+          if (i < period - 1) continue;
+          let sum = 0;
+          for (let j = i - period + 1; j <= i; j++) sum += data[j].close;
+          const x = padL + i * step + step / 2;
+          const y = yOf(sum / period);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+      drawMA(5, '#f5b942');
+      drawMA(20, '#5ca8ff');
+
+      // 挂单价 / 放弃线 / 止损线虚线标尺
+      function drawLevel(price, color, label) {
+        if (!price || price < lo || price > hi) return;
+        const yy = yOf(price);
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = color;
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(label, padL + 4, yy - 3);
+      }
+      drawLevel(limitPrice, '#f5b942', `挂买 ${limitPrice.toFixed(2)}`);
+      drawLevel(stopPrice, '#2fd080', `止损 ${stopPrice.toFixed(2)}`);
+
+      // 日期起止标注
+      ctx.fillStyle = '#8e9ab2';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(data[0].date.slice(5), padL, h - 5);
+      ctx.textAlign = 'right';
+      ctx.fillText(data[data.length - 1].date.slice(5), w - padR, h - 5);
+    }
+
+    async function openDetailModal(idx) {
+      const it = CURRENT_PICKS[idx];
+      if (!it) return;
+      const adv = it.advice || {};
+      const dlg = document.getElementById('detailDialog');
+      document.getElementById('detailDlgTitle').textContent = `${it.name} (${it.code}) · 综合深诊`;
+      document.getElementById('detailDlgSub').textContent =
+        `${adv.priority_label || ''} · 指数 ${it.score} · ${it.temperament || ''} · ${it.sector && it.sector !== '-' ? it.sector : '主板标的'}`;
+
+      const chipPct = Math.round((it.chip_ratio ?? 0.20) * 100);
+      const chipCol = chipPct <= 22 ? 'var(--green)' : (chipPct <= 30 ? 'var(--gold)' : 'var(--red)');
+      const wbPct = Math.max(0, Math.min(100, Math.round((Number(it.weibi) + 100) / 2)));
+
+      document.getElementById('detailEvalGrid').innerHTML = `
+        <div class="eval-cell">
+          <div class="ek">上方 10% 套牢筹码压力</div>
+          <div class="ev num" style="color:${chipCol};">${chipPct}% · ${it.chip_label || '干净'}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, chipPct * 2)}%;background:${chipCol};"></div></div>
+        </div>
+        <div class="eval-cell">
+          <div class="ek">09:25 竞价抢筹强度 (委比)</div>
+          <div class="ev num" style="color:${it.weibi >= 70 ? 'var(--red)' : 'var(--gold)'};">${Number(it.weibi).toFixed(1)}% · ${it.temperament}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${wbPct}%;background:var(--red);"></div></div>
+        </div>
+        <div class="eval-cell">
+          <div class="ek">防大面双盾体检 (7年验证)</div>
+          <div class="ev" style="color:var(--green);">✓ 绿灯通过</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;">5日涨<25% · 偏离MA20<20% · 20日<85%</div>
+        </div>
+        <div class="eval-cell">
+          <div class="ek">资金承接与量能体制</div>
+          <div class="ev num">承接 ${Number(it.chengjie ?? 0).toFixed(2)}% · 量比 ${Number(it.vol_ratio).toFixed(1)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;">${it.vol_ema_active === false ? '均量偏弱(EMA5<60)' : '活跃周期(EMA5>EMA60)'}</div>
+        </div>
+      `;
+
+      document.getElementById('detailAdviceBox').innerHTML = `
+        <div>🎯 <b>挂单指令</b>：建议挂买 <b>¥${(adv.limit_price || it.open).toFixed(2)}</b>（${adv.suggested_shares || 0} 股），开盘跌破 <b>¥${(adv.abandon_price || it.open * 0.98).toFixed(2)}</b> 直接放弃。</div>
+        <div>⏰ <b>最佳窗口</b>：${adv.buy_window || ''}</div>
+        <div>🏁 <b>次日退出</b>：${adv.exit_rule || ''}</div>
+      `;
+
+      document.getElementById('detailBuyBtn').onclick = () => { dlg.close(); openBuyModal(idx); };
+      dlg.showModal();
+
+      // 加载真实 35 日 K 线并绘制
+      drawKlineCanvas([], adv.limit_price, adv.abandon_price, adv.stop_loss_price);
+      const bars = await loadKlineBars(it.code);
+      drawKlineCanvas(bars, adv.limit_price, adv.abandon_price, adv.stop_loss_price);
     }
 
     function openHelp() { document.getElementById('helpDialog').showModal(); }
