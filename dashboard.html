@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0e14" />
-  <title>九式反核 · 09:25 挂单与模拟盘终端</title>
+  <title>方案A · 稳健翻倍共振双核 | 09:25 挂单与 SW3 模拟盘</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -79,6 +79,18 @@
       color: #0b0e14; font-weight: 800; font-size: 16px;
       display: grid; place-items: center; flex-shrink: 0;
     }
+    .sw3-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      background: #0e131e;
+      border: 1px solid #263149;
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+    .sw3-cell .sk { font-size: 10px; color: var(--muted); }
+    .sw3-cell .sv { font-size: 13px; font-weight: 800; margin-top: 2px; }
     .brand-title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
     .brand-sub { font-size: 11px; color: var(--muted); }
     .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -443,10 +455,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">九</div>
+      <div class="brand-mark">A</div>
       <div>
-        <div class="brand-title">九式反核 · 09:25 挂单作战台</div>
-        <div class="brand-sub" id="clockSub">加载中 · 适配三星 Fold 双屏</div>
+        <div class="brand-title">方案A · 稳健翻倍共振双核</div>
+        <div class="brand-sub" id="clockSub">7年+139% · 2槽SW3 · 适配三星 Fold 双屏</div>
       </div>
     </div>
     <div class="top-actions">
@@ -557,7 +569,7 @@
       <input id="buyPrice" type="number" step="0.01" inputmode="decimal" />
     </div>
     <div class="field">
-      <label for="buyShares">买入股数（100 的整数倍，默认半成仓拆 3 份）</label>
+      <label for="buyShares">买入股数（100 的整数倍，方案 A 默认 2 槽每槽 50%）</label>
       <input id="buyShares" type="number" step="100" inputmode="numeric" />
     </div>
     <div class="field">
@@ -622,19 +634,22 @@
   <!-- 原生模态框：5 秒上手说明 -->
   <dialog id="helpDialog" closedby="any" aria-labelledby="helpDlgTitle">
     <div class="dlg-head">
-      <h1 id="helpDlgTitle">每天 09:25 怎么用这套系统？</h1>
+      <h1 id="helpDlgTitle">方案 A（稳健翻倍）每天 09:25 怎么用？</h1>
       <button type="button" class="btn btn-ghost" onclick="document.getElementById('helpDialog').close()">明白了</button>
     </div>
     <ol style="padding-left:18px;font-size:13px;display:grid;gap:8px;color:#d6deee;">
-      <li><b>09:25:05 点顶部「⚡ 09:25 扫全市场」</b>：2~5 秒扫完 3,052 只沪深主板，自动排出今日前 5 只。</li>
-      <li><b>先看红绿灯</b>：如果显示<b>「🔴 熔断休战」</b>（大盘跌停潮或昨日 B 池大亏触发刹车），<b>今天直接空仓不买！</b></li>
-      <li><b>按优先级下单</b>：
-        <br>• <b>P0 必看·深洗✓</b>：09:25~09:29 按「建议挂单价」（上浮 +0.8%）预埋防直线踏空；
-        <br>• <b>P1 抢筹主选</b>：09:30~09:33 确认不跌破开盘 -1% 按挂单价买；
-        <br>• <b>P2 承接备选</b>：09:31~09:45 站稳分时均线再买，跌破「放弃价」直接扔掉！
+      <li><b>只盯 2 个 7 年穷举冠军引擎</b>：<b>极品 P2（跳空不补+双盾）</b>与 <b>极品 P3（微盘≤25亿+起势阳+双盾）</b>，全部硬卡 <code>ov05≤12%</code> 极致轻套与防大面双盾。</li>
+      <li><b>唯一开仓铁律「多票共振日 ≥ 2 只」</b>：
+        <br>• 顶部显示 <b>「⚪ 孤立日（仅1只）」</b> 或 <b>0只</b> → <b>坚决空仓观望！</b>（7年实证孤立日胜率仅48%且亏钱）；
+        <br>• 顶部显示 <b>「🔥 多票共振日开火（≥2只）」</b> → 7年实证胜率 <b>69%~74% / PF 3.0~4.1</b>，立刻按 09:25 委比掐尖排序买前 2 名！
       </li>
-      <li><b>仓位与卖出纪律</b>：默认按<b>总资金半成仓（5%）拆 3 份</b>算好股数；<b>次日不封板冲高即卖，封板盯撤封单</b>，千万别在 +3% 机械卖飞龙头。</li>
-      <li><b>三星 Fold 8 Ultra 双屏提示</b>：外屏用底部导航切换；<b>展开内屏自动变身左选股、右模拟盘双栏作战台</b>！</li>
+      <li><b>2 槽 × 50% 买入挂单</b>：09:25:15~09:35 按卡片给出的<b>「建议挂单价」（今开 +0.3%）</b>买入黄金 1 仓与黄金 2 仓，开盘跌破放弃线（-2%）直接撤单放弃。</li>
+      <li><b>买入后立刻在手机券商挂好 SW3 机械条件单</b>：
+        <br>• 冲 <b>+4.0%</b> 卖一半，余半止损抬至 <b>+0.3% 保本线</b>；
+        <br>• 冲 <b>+7.0%</b> 全清（封涨停则撤单顺延）；
+        <br>• 盘中 <b>-6.5%</b> 硬核损、14:55 收盘破 <b>-3.0%</b> 砍，最多拿 <b>3 个交易日</b>！
+      </li>
+      <li><b>三星 Fold 8 Ultra 双屏提示</b>：外屏用底部导航切换；<b>展开内屏自动变身左选股、右模拟盘双栏作战台</b>。</li>
     </ol>
   </dialog>
 
@@ -720,29 +735,39 @@
       const desc = document.getElementById('sigDesc');
       const pills = document.getElementById('sigPills');
 
+      const resCnt = m.resonance_count ?? (items ? items.length : 0);
+      const isRes = m.is_resonance_day ?? (resCnt >= 2);
+
       banner.className = 'signal-banner';
-      if (m.circuit_breaker || m.brake_active) {
+      if (m.circuit_breaker) {
         banner.classList.add('stop');
         dot.style.color = dot.style.background = 'var(--red)';
-        title.textContent = m.circuit_breaker ? '🔴 盘中跌停熔断 · 今日禁开新仓' : '🔴 退潮刹车触发 · 今日休战空仓 1 天';
-        desc.textContent = '7年全市场回测证实：退潮刹车能把最大回撤砍半、避开连跌大面，今天管住手就是赢！';
-      } else if (m.temp >= 65) {
-        banner.classList.add('warn');
-        dot.style.color = dot.style.background = 'var(--gold)';
-        title.textContent = `🟡 情绪偏强（温度 ${m.temp}）· 反核仅极轻仓做 P0/P1`;
-        desc.textContent = '大盘普涨时低开票多为掉队弱股，只看深洗✓或强抢筹前2名，半成仓试错。';
-      } else {
+        title.textContent = `🔴 极端跌停熔断（跌停 ${m.limit_down_count ?? 30}+ 只）· 今日禁开新仓`;
+        desc.textContent = m.note || '跌停潮时强制休战保命，管住手就是赢。';
+      } else if (isRes) {
         banner.classList.add('go');
         dot.style.color = dot.style.background = 'var(--green)';
-        title.textContent = `🟢 情绪分歧/错杀窗口（温度 ${m.temp}）· 适合按优先级轻仓反核`;
-        desc.textContent = m.note || '严格按 P0 → P1 → P2 顺序，半成仓拆 3 份分散试错，绝不单票满仓。';
+        title.textContent = `🔥 多票共振日开火（今日 ${resCnt} 只达标 ≥ 2只）· 锁前 2 名各 50%`;
+        desc.textContent = m.note || '7年实证共振日胜率 69%~74% / PF 3.0~4.1！按 09:25 委比掐尖锁进黄金 1~2 仓，买入即挂 SW3 条件单。';
+      } else if (resCnt === 1) {
+        banner.classList.add('warn');
+        dot.style.color = dot.style.background = 'var(--gold)';
+        title.textContent = '⚪ 孤立日陷阱（全市场仅 1 只达标 < 2只）· 铁律不开仓';
+        desc.textContent = m.note || '7年 489 万 K 实证：孤立日胜率仅 48% 且为负收益！下方仅作复盘展示，请管住手等共振日。';
+      } else {
+        banner.classList.add('warn');
+        dot.style.color = dot.style.background = 'var(--muted)';
+        title.textContent = '⚪ 今日 0 只达标 · 空仓休息就是保本';
+        desc.textContent = m.note || '方案 A 严苛过滤「极品P2跳空双盾 + 极品P3微盘≤25亿双盾」，宁缺毋滥，平均每月出手 2~3 次。';
       }
 
+      const resBadgeCls = isRes ? 'green' : (resCnt === 1 ? 'gold' : 'blue');
       pills.innerHTML = `
+        <span class="pill ${resBadgeCls}">共振 ${resCnt}/2只</span>
         <span class="pill gold">${m.date || '--'} ${m.scanned_at || ''}</span>
         <span class="pill red">涨停 ${m.limit_up_count ?? '--'}</span>
         <span class="pill green">跌停 ${m.limit_down_count ?? '--'}</span>
-        <span class="pill blue">${m.mode || ''}</span>
+        <span class="pill blue">${m.mode || '方案A'}</span>
       `;
       document.getElementById('pickCount').textContent = `${items.length} 只`;
     }
@@ -751,7 +776,7 @@
       CURRENT_PICKS = items || [];
       const box = document.getElementById('pickList');
       if (!CURRENT_PICKS.length) {
-        box.innerHTML = `<div class="card-panel empty">当前没有符合全部风控条件的股票。<br/>（交易日 09:25:05 点顶部「⚡ 09:25 扫全市场」，或点「演示预览」先体验模拟下单）</div>`;
+        box.innerHTML = `<div class="card-panel empty">今日无符合「方案A · 极品P2跳空双盾 / 极品P3微盘≤25亿双盾」的标的，安心空仓休息。<br/>（交易日 09:25:05 点顶部「⚡ 09:25 扫全市场」，或点「演示预览」体验共振日下单）</div>`;
         return;
       }
 
@@ -760,9 +785,14 @@
         const pCls = adv.priority === 'P0' ? 'p0' : (adv.priority === 'P1' ? 'p1' : '');
         const pillCls = adv.priority_color || 'blue';
         const op = Number(it.open || adv.limit_price || 0);
+        const lp = Number(adv.limit_price ?? op);
         const hitsHtml = (it.hits || []).map(h => `<span class="pill red" style="padding:2px 7px;font-size:11px;">${h}</span>`).join('');
-        const dwHtml = it.deep_wash ? `<span class="pill green" style="padding:2px 7px;font-size:11px;">深洗✓</span>` : '';
-        const chipCls = it.chip_label === '筹码干净' ? 'green' : (it.chip_label === '重套牢' ? 'red' : '');
+        const ov05 = it.ov05 !== undefined ? Number(it.ov05) : Math.round((it.chip_ratio ?? 0.08) * 1000) / 10;
+        const halfP = Number(adv.sw3_half_price ?? (lp * 1.04)).toFixed(2);
+        const beP = Number(adv.sw3_be_price ?? (lp * 1.003)).toFixed(2);
+        const fullP = Number(adv.sw3_full_price ?? (lp * 1.07)).toFixed(2);
+        const nukeP = Number(adv.sw3_nuke_price ?? (lp * 0.935)).toFixed(2);
+        const closeStopP = Number(adv.sw3_close_stop ?? (lp * 0.97)).toFixed(2);
 
         return `
           <article class="pick-card ${pCls}">
@@ -772,7 +802,7 @@
                   <span class="pill ${pillCls}">${adv.priority_label || '备选'}</span>
                   <span class="stock-name">${it.name}</span>
                   <span class="stock-code num">${it.code}</span>
-                  ${dwHtml}
+                  <span class="pill green" style="padding:2px 7px;font-size:11px;">ov05 ${ov05.toFixed(1)}%</span>
                 </div>
                 <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
                   ${hitsHtml}
@@ -780,48 +810,55 @@
                   ${it.track_label && it.track_label !== '—' ? `<span class="pill blue" style="padding:2px 7px;font-size:11px;">轨迹 ${it.track_label}</span>` : ''}
                 </div>
               </div>
-              <div class="score-ring ${it.score < 70 ? 'mid' : ''} num" title="综合指数">${it.score}</div>
+              <div class="score-ring ${it.score < 75 ? 'mid' : ''} num" title="09:25 共振掐尖分">${it.score}</div>
             </div>
 
             <div class="order-box">
               <div class="ob-cell">
-                <div class="ob-label">建议挂单买入价</div>
-                <div class="ob-val gold num">¥${(adv.limit_price ?? op).toFixed(2)}</div>
+                <div class="ob-label">建议挂单买入价(+0.3%)</div>
+                <div class="ob-val gold num">¥${lp.toFixed(2)}</div>
                 <div class="ob-label num">今开 ¥${op.toFixed(2)} (${it.gap_pct >= 0 ? '+' : ''}${Number(it.gap_pct).toFixed(2)}%)</div>
               </div>
               <div class="ob-cell">
-                <div class="ob-label">建议试仓股数</div>
+                <div class="ob-label">建议仓位 (2槽×50%)</div>
                 <div class="ob-val num">${adv.suggested_shares || 0} 股</div>
                 <div class="ob-label num">约 ¥${Number(adv.suggested_amount || 0).toLocaleString()}</div>
               </div>
               <div class="ob-cell">
-                <div class="ob-label">盘中放弃 / 止损线</div>
+                <div class="ob-label">开盘放弃线(-2%)</div>
                 <div class="ob-val green num">&lt; ¥${(adv.abandon_price ?? op * 0.98).toFixed(2)}</div>
-                <div class="ob-label num">参考止损 ¥${(adv.stop_loss_price ?? op * 0.95).toFixed(2)}</div>
+                <div class="ob-label num">14:55收砍 ¥${closeStopP}</div>
               </div>
             </div>
 
+            <div class="sw3-strip num" title="手机券商 SW3 机械条件单参考价">
+              <div class="sw3-cell"><div class="sk">+4% 卖一半</div><div class="sv" style="color:var(--gold);">¥${halfP}</div></div>
+              <div class="sw3-cell"><div class="sk">+0.3% 余半保本</div><div class="sv" style="color:var(--blue);">¥${beP}</div></div>
+              <div class="sw3-cell"><div class="sk">+7% 全清(板留)</div><div class="sv" style="color:var(--red);">¥${fullP}</div></div>
+              <div class="sw3-cell"><div class="sk">-6.5% 硬核损</div><div class="sv" style="color:var(--green);">¥${nukeP}</div></div>
+            </div>
+
             <div class="advice-box">
-              <div>⏰ <b>什么时候买</b>：${adv.buy_window || '09:30后确认承接'}</div>
-              <div>📌 <b>怎么挂单</b>：${adv.order_style || '限价买入'} — ${adv.reason || ''}</div>
-              <div>🏁 <b>明天怎么卖</b>：${adv.exit_rule || it.sell_plan || '次日不板冲高兑现'}</div>
+              <div>⏰ <b>操作窗口</b>：${adv.buy_window || '09:25~09:35 不破开盘直入'}</div>
+              <div>📌 <b>入场依据</b>：${(it.reasons && it.reasons[0]) || adv.reason || ''}</div>
+              <div>🏁 <b>SW3 卖出纪律</b>：冲 +4%(¥${halfP})卖半并把余半止损抬至保本 ¥${beP}；冲 +7%(¥${fullP})全清(封涨停顺延)；最多拿 3 日破 MA5 清。</div>
             </div>
 
             <div class="metrics-row num">
+              <span class="m-chip">市值 <b>${Number(it.fmv_yi).toFixed(0)}亿</b></span>
               <span class="m-chip">委比 <b class="${it.weibi >= 0 ? 'pos-text' : 'neg-text'}">${Number(it.weibi).toFixed(1)}%</b></span>
               <span class="m-chip">承接 <b>${Number(it.chengjie ?? 0).toFixed(2)}%</b></span>
-              <span class="m-chip">量比 <b>${Number(it.vol_ratio).toFixed(1)}</b></span>
-              <span class="m-chip">竞价额 <b>${Math.round(it.auction_amt_wan || 0)}万</b></span>
-              <span class="m-chip">市值 <b>${Number(it.fmv_yi).toFixed(0)}亿</b></span>
-              <span class="m-chip">筹码 <b class="${chipCls === 'green' ? 'neg-text' : (chipCls === 'red' ? 'pos-text' : '')}">${it.chip_label || '中性'}</b></span>
-              ${it.sector && it.sector !== '-' ? `<span class="m-chip">题材 <b>${it.sector}</b></span>` : ''}
-              <span class="m-chip">防大面 <b class="neg-text">绿灯✓</b></span>
+              <span class="m-chip">60日 <b>${it.g60 !== undefined ? (it.g60 >= 0 ? '+' : '') + Number(it.g60).toFixed(0) + '%' : '--'}</b></span>
+              <span class="m-chip">5日 <b>${it.g5 !== undefined ? (it.g5 >= 0 ? '+' : '') + Number(it.g5).toFixed(0) + '%' : '--'}</b></span>
+              <span class="m-chip">偏MA20 <b>${it.bias20 !== undefined ? (it.bias20 >= 0 ? '+' : '') + Number(it.bias20).toFixed(0) + '%' : '--'}</b></span>
+              <span class="m-chip">空间 <b>${it.space60 !== undefined ? Number(it.space60).toFixed(0) + '%' : '--'}</b></span>
+              <span class="m-chip">防大面 <b class="neg-text">双盾✓</b></span>
             </div>
 
             <div class="card-actions">
               <button type="button" class="btn btn-buy" onclick="openBuyModal(${idx})">⚡ 模拟买</button>
               <button type="button" class="btn btn-gold" onclick="openDetailModal(${idx})">📈 K线评价</button>
-              <button type="button" class="btn" onclick="copyOrderPlan(${idx})">📋 复制</button>
+              <button type="button" class="btn" onclick="copyOrderPlan(${idx})">📋 复制SW3单</button>
             </div>
           </article>
         `;
@@ -858,8 +895,8 @@
               <div class="row-between">
                 <div>
                   <b>${it.name}</b> <span class="stock-code num">${it.code}</span>
-                  <span class="pill gold" style="padding:1px 6px;font-size:11px;margin-left:4px;">${it.priority || 'P1'}</span>
-                  ${it.hit_stop ? '<span class="pill red" style="padding:1px 6px;font-size:11px;">⚠ 触止损线</span>' : ''}
+                  <span class="pill gold" style="padding:1px 6px;font-size:11px;margin-left:4px;">${it.priority || 'P0'}</span>
+                  ${it.sw3_alert ? `<span class="pill red" style="padding:1px 6px;font-size:11px;">${it.sw3_alert}</span>` : (it.hit_stop ? '<span class="pill red" style="padding:1px 6px;font-size:11px;">⚠ 触核损线</span>' : '')}
                 </div>
                 <div class="num ${it.unreal_pnl >= 0 ? 'pos-text' : 'neg-text'}" style="font-weight:800;">
                   ${ps}¥${it.unreal_pnl.toFixed(0)} (${ps}${it.unreal_pct.toFixed(2)}%)
@@ -867,7 +904,7 @@
               </div>
               <div class="row-between num" style="font-size:12px;color:var(--muted);">
                 <span>成本 ¥${it.buy_price.toFixed(2)} · 现价 ¥${it.cur_price.toFixed(2)} · ${it.shares}股</span>
-                <span>止损 ¥${it.stop_loss.toFixed(2)}</span>
+                <span>卖半 ¥${(it.half_tp || it.buy_price * 1.04).toFixed(2)} · 全清 ¥${(it.full_tp || it.buy_price * 1.07).toFixed(2)}</span>
               </div>
               <div class="row-between" style="font-size:11px;color:var(--muted);">
                 <span>${it.buy_date} ${it.note || ''}</span>
@@ -1007,7 +1044,11 @@
           d.positions.unshift({
             id: d.next_id++, code: BUY_CTX.code, name: BUY_CTX.name,
             buy_date: new Date().toISOString().slice(0, 10), buy_price: price,
-            shares, cost, buy_fee: fee, priority, stop_loss: +(price * 0.95).toFixed(2), note,
+            shares, cost, buy_fee: fee, priority,
+            stop_loss: +(price * 0.935).toFixed(2),
+            half_tp: +(price * 1.04).toFixed(2),
+            full_tp: +(price * 1.07).toFixed(2),
+            note,
           });
           lsSave(d);
           renderPortfolio(lsToSnapshot(d));
@@ -1089,8 +1130,8 @@
       const it = CURRENT_PICKS[idx];
       if (!it) return;
       const a = it.advice || {};
-      const txt = `${it.code} ${it.name} | ${a.priority_label} | 建议挂买价 ¥${a.limit_price} | ${a.suggested_shares}股 | 放弃线<¥${a.abandon_price} | 止损¥${a.stop_loss_price} | ${a.buy_window}`;
-      navigator.clipboard?.writeText(txt).then(() => showToast('📋 已复制挂单指令，可直接切券商 APP 下单！'));
+      const txt = `${it.code} ${it.name} | ${a.priority_label} | 挂买 ¥${a.limit_price} (${a.suggested_shares}股) | 放弃<¥${a.abandon_price} | SW3: +4%卖半¥${a.sw3_half_price}(保本¥${a.sw3_be_price}) / +7%全清¥${a.sw3_full_price} / -6.5%核损¥${a.sw3_nuke_price}`;
+      navigator.clipboard?.writeText(txt).then(() => showToast('📋 已复制方案 A + SW3 条件单指令，可直接切券商下单！'));
     }
 
     // 纯手机 5G 模式下直接通过腾讯 JSONP 拉取持仓实时现价（不依赖电脑！）

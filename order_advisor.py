@@ -1,9 +1,21 @@
 """
-09:25 挂单与购买优先级参谋引擎（专为实战“怎么买、挂什么价、什么时候买、买多少”设计）
+方案 A（稳健翻倍派 · 2 槽 × 50% · 多票共振日开火 · SW3 机械条件单）挂单参谋引擎
+核心铁律：
+  1. 跌停熔断（≥30只跌停） -> 🔴 强制休战，不买
+  2. 孤立日（当天全市场 < 2 只达标） -> ⚪ 孤立日陷阱（7年实证胜率48%亏钱），建议股数=0，空仓观望！
+  3. 多票共振日（当天 ≥ 2 只达标） -> 🔥 开火！按 09:25 实时盘口掐尖分锁定前 2 名：
+       - 第 1 名：👑 黄金 1 仓（50% 资金）
+       - 第 2 名：🥈 黄金 2 仓（50% 资金）
+       - 第 3 名及以后：备选观察（仅当 1/2 仓弃单时替补）
+  4. 自动算好手机券商 SW3 条件单精确价格：
+       - 挂买价：今开 × 1.003（+0.3% 防踏空，开盘破 -2% 放弃）
+       - 卖半价：买入价 × 1.040（+4.0% 卖一半，并把余半止损抬到 +0.3% 保本价）
+       - 全清价：买入价 × 1.070（+7.0% 机械全清，封涨停顺延）
+       - 核损价：买入价 × 0.935（-6.5% 硬止损）/ 14:55 收盘破 -3.0% 砍 / 最多拿 3 日
 """
 
-import math
 from typing import Dict, List
+from config import CFG
 
 
 def advise_order(
@@ -11,85 +23,74 @@ def advise_order(
     rank: int,
     market: Dict,
     total_capital: float = 100000.0,
-    trial_total_pct: float = 0.05,  # 默认总资金半成仓(5%)拆 3 份分散试错
 ) -> Dict:
-    """
-    为单只入选股票生成清晰、傻瓜式可执行的挂单与时间指令。
-    """
     op = float(item.get("open", 0) or 0)
     if op <= 0:
-        op = 10.0  # 演示兜底
-    gap = float(item.get("gap_pct", 0) or 0)
+        op = 10.0
     weibi = float(item.get("weibi", 0) or 0)
     temper = str(item.get("temperament", "平"))
-    deep_wash = bool(item.get("deep_wash", False))
     hits = item.get("hits", [])
-    score = int(item.get("score", 0) or 0)
     cb = bool(market.get("circuit_breaker", False))
-    brake = bool(market.get("brake_active", False))
+    resonance_cnt = int(market.get("resonance_count", 0) or 0)
+    is_resonance = resonance_cnt >= CFG["resonance_min_count"]
 
-    # 1. 判定购买优先级 (P0 / P1 / P2 / P3)
-    if cb or brake:
-        priority = "P3"
-        priority_label = "熔断休战·不买"
-        priority_color = "gray"
-        buy_window = "今日触发风控刹车，全天只看不买"
-        order_style = "空仓观望"
-        limit_price = round(op, 2)
-        abandon_price = round(op * 0.98, 2)
-        shares = 0
-        reason = "触发跌停熔断或昨日B池大亏刹车，强制休战1天保命。"
-    elif deep_wash and rank <= 2:
-        priority = "P0"
-        priority_label = "P0 必看·深洗✓"
-        priority_color = "gold"
-        buy_window = "09:25:15~09:29:50 预埋，或 09:30:05 不破开盘直扫"
-        order_style = "竞价/开盘上浮扫单"
-        # 上浮 +0.8% 挂限价，防止直线拉起踏空，同时封死不追高
-        limit_price = round(op * 1.008, 2)
-        abandon_price = round(op * 0.98, 2)
-        reason = "双中+深洗✓+强抢筹，7年回测显示大肉41%开盘不回头，宜用小上浮限价防踏空。"
-    elif (temper == "低开抢筹" or weibi >= 70.0) and rank <= 3:
-        priority = "P1"
-        priority_label = "P1 抢筹主选"
+    limit_price = round(op * (1.0 + CFG["buy_slip_max_pct"] / 100.0), 2)
+    abandon_price = round(op * 0.98, 2)
+
+    # SW3 机械条件单精确价位
+    sw3_half_price = round(limit_price * (1.0 + CFG["sw3_split_half_pct"] / 100.0), 2)
+    sw3_be_price = round(limit_price * (1.0 + CFG["sw3_breakeven_pct"] / 100.0), 2)
+    sw3_full_price = round(limit_price * (1.0 + CFG["sw3_full_tp_pct"] / 100.0), 2)
+    sw3_close_stop = round(limit_price * (1.0 + CFG["sw3_close_stop_pct"] / 100.0), 2)
+    sw3_nuke_price = round(limit_price * (1.0 + CFG["sw3_hard_nuke_pct"] / 100.0), 2)
+
+    if cb:
+        priority = "STOP"
+        priority_label = "🔴 股灾熔断·不买"
         priority_color = "red"
-        buy_window = "09:30:05~09:33 确认不跌破开盘价 -1% 即进"
-        order_style = "开盘确认限价买"
-        limit_price = round(op * 1.006, 2)
-        abandon_price = round(op * 0.982, 2)
-        reason = "竞价委比≥70%抢筹明显，开盘前3分钟不破开盘即按限价介入，跌破放弃。"
-    elif rank <= 3 and ("反核标 8" in hits or score >= 70):
-        priority = "P2"
-        priority_label = "P2 承接备选"
-        priority_color = "blue"
-        buy_window = "09:31~09:45 盯分时，站稳分时均线(VWAP)再买"
-        order_style = "盘口承接确认买"
-        limit_price = round(op * 1.003, 2)
-        abandon_price = round(op * 0.985, 2)
-        reason = "委比未达极致抢筹，不急着9:25梭哈，等开盘站稳均价线再轻仓介入。"
-    else:
-        priority = "P3"
-        priority_label = "P3 仅观察"
+        buy_window = "全市场跌停≥30只触发极端熔断，今日空仓保命"
+        order_style = "强制空仓"
+        shares = 0
+        reason = "极端跌停潮时暂避锋芒，管住手就是赚。"
+    elif not is_resonance:
+        priority = "WAIT"
+        priority_label = "⚪ 孤立日·只看不买"
         priority_color = "gray"
-        buy_window = "排位靠后，只加入盯盘不优先开仓"
-        order_style = "观察为主"
-        limit_price = round(op, 2)
-        abandon_price = round(op * 0.98, 2)
-        reason = "前3名胜率显著高于后2名，资金优先留给前排标的。"
-
-    # 2. 按「半成仓(5%)拆 3 份」自动算整百股数（单票约 1.67% 资金，至少 100 股便于模拟测试）
-    if priority in ("P0", "P1", "P2") and limit_price > 0:
-        slot_budget = total_capital * (trial_total_pct / 3.0)
-        # P0 允许给到 1.5 倍试仓份额（仍严控在 ~2.5% 总仓位）
-        if priority == "P0":
-            slot_budget *= 1.5
-        raw_lots = int(slot_budget // (limit_price * 100.0))
+        buy_window = "今日仅 1 只达标（孤立日陷阱），7年实证胜率48%亏钱，严禁开仓！"
+        order_style = "空仓观望"
+        shares = 0
+        reason = "单票孤军深入缺乏资金共振；只保留展示用于复盘，等共振日≥2只再开火。"
+    elif rank == 1:
+        priority = "P0"
+        priority_label = "👑 黄金1仓 (50%)"
+        priority_color = "gold"
+        buy_window = "09:25:15~09:29:50 预埋，或 09:30~09:35 不破开盘直入"
+        order_style = "限价 +0.3% 扫单（半仓主攻）"
+        reason = f"多票共振日({resonance_cnt}只)第1顺位 · {'+'.join(hits)} · 委比{weibi:+.0f}%({temper})，锁入黄金1仓。"
+        raw_lots = int((total_capital * CFG["per_slot_pct"]) // (limit_price * 100.0))
+        shares = max(100, raw_lots * 100)
+    elif rank == 2:
+        priority = "P1"
+        priority_label = "🥈 黄金2仓 (50%)"
+        priority_color = "red"
+        buy_window = "09:25:15~09:35 确认不破放弃线，与1仓同步分散"
+        order_style = "限价 +0.3% 扫单（半仓主攻）"
+        reason = f"多票共振日({resonance_cnt}只)第2顺位 · {'+'.join(hits)} · 委比{weibi:+.0f}%({temper})，锁入黄金2仓。"
+        raw_lots = int((total_capital * CFG["per_slot_pct"]) // (limit_price * 100.0))
         shares = max(100, raw_lots * 100)
     else:
+        priority = "P2"
+        priority_label = f"备选替补 #{rank}"
+        priority_color = "blue"
+        buy_window = "仅当前 2 仓跌破放弃线或买不到时替补介入"
+        order_style = "替补观察"
         shares = 0
+        reason = "方案A严格2槽制（每槽50%），把资金集中在盘口最强的前2名。"
 
-    stop_loss = round(limit_price * 0.95, 2)
-    target_hint = "次日不封板冲高破分时均线即卖；若封板格局盯封单，撤单立刻走"
+    exit_rule = (
+        f"SW3机械单：冲+4%(¥{sw3_half_price:.2f})卖半并将余半止损抬至+0.3%(¥{sw3_be_price:.2f})保本｜"
+        f"冲+7%(¥{sw3_full_price:.2f})全清(涨停顺延)｜核损-6.5%(¥{sw3_nuke_price:.2f})｜14:55破-3%(¥{sw3_close_stop:.2f})砍｜最多3日"
+    )
 
     return {
         "priority": priority,
@@ -99,19 +100,28 @@ def advise_order(
         "order_style": order_style,
         "limit_price": limit_price,
         "abandon_price": abandon_price,
-        "stop_loss_price": stop_loss,
+        "stop_loss_price": sw3_nuke_price,
+        "sw3_half_price": sw3_half_price,
+        "sw3_be_price": sw3_be_price,
+        "sw3_full_price": sw3_full_price,
+        "sw3_close_stop": sw3_close_stop,
+        "sw3_nuke_price": sw3_nuke_price,
         "suggested_shares": shares,
         "suggested_amount": round(shares * limit_price, 0),
         "reason": reason,
-        "exit_rule": target_hint,
+        "exit_rule": exit_rule,
     }
 
 
 def enrich_items_with_advice(items: List[Dict], market: Dict, total_capital: float = 100000.0) -> List[Dict]:
+    # 自动补齐共振计数，防止调用方漏传
+    m = dict(market)
+    if "resonance_count" not in m:
+        m["resonance_count"] = len(items)
     enriched = []
     for idx, it in enumerate(items, 1):
         copy_it = dict(it)
         copy_it["rank"] = idx
-        copy_it["advice"] = advise_order(copy_it, idx, market, total_capital=total_capital)
+        copy_it["advice"] = advise_order(copy_it, idx, m, total_capital=total_capital)
         enriched.append(copy_it)
     return enriched

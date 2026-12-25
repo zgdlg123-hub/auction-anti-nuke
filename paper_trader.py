@@ -1,23 +1,23 @@
 """
-实盘级模拟交易 & 攒数据账本引擎（SQLite + data/paper_ledger.json 双持久化）
+实盘级模拟交易 & 攒数据账本引擎（方案 A · 2 槽制 · SW3 机械条件单监控版）
 特性：
-  - 初始 100,000 元虚拟本金（可重置）
+  - 初始 100,000 元虚拟本金（可重置），2 槽制（每槽 50%）
+  - 自动为每笔持仓生成 SW3 四个关键价位：+4%卖半价 / +0.3%保本价 / +7%全清价 / -6.5%核损价 / -3%尾盘砍价
+  - 实时通过腾讯 qt.gtimg.cn 刷新持仓最新价、浮动盈亏、与 SW3 触发提醒标签
   - 严格模拟 A 股交易摩擦：买 0.03% 佣金，卖 0.12%（印花税+佣金+滑点），合计 0.15%
-  - 实时通过腾讯 qt.gtimg.cn 刷新持仓最新价与浮动盈亏
-  - 自动统计累计胜率、盈亏比、扣费 EV、已平仓明细，方便同步到云盘与 GitHub
 """
 
 import json
 import os
 import urllib.request
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LEDGER_PATH = os.path.join(BASE_DIR, "data", "paper_ledger.json")
 
-BUY_FEE_RATE = 0.0003   # 买入手续费 0.03%
-SELL_FEE_RATE = 0.0012  # 卖出印花税+手续费+滑点近似 0.12%
+BUY_FEE_RATE = 0.0003
+SELL_FEE_RATE = 0.0012
 
 
 def _default_ledger(initial_cash: float = 100000.0) -> Dict:
@@ -26,8 +26,8 @@ def _default_ledger(initial_cash: float = 100000.0) -> Dict:
         "cash": initial_cash,
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "next_id": 1,
-        "positions": [],     # 当前持仓
-        "closed_trades": [], # 历史已平仓战绩
+        "positions": [],
+        "closed_trades": [],
     }
 
 
@@ -76,7 +76,7 @@ def paper_buy(
     name: str,
     price: float,
     shares: int,
-    priority: str = "P1",
+    priority: str = "P0",
     note: str = "",
 ) -> Dict:
     ledger = load_ledger()
@@ -105,7 +105,11 @@ def paper_buy(
         "cost": cost,
         "buy_fee": fee,
         "priority": priority,
-        "stop_loss": round(price * 0.95, 2),
+        "stop_loss": round(price * 0.935, 2),      # SW3 -6.5% 硬核损
+        "close_stop": round(price * 0.970, 2),     # SW3 14:55 收盘砍 -3.0%
+        "half_tp": round(price * 1.040, 2),        # SW3 +4.0% 卖半
+        "be_stop": round(price * 1.003, 2),        # SW3 卖半后保本线 +0.3%
+        "full_tp": round(price * 1.070, 2),        # SW3 +7.0% 全清
         "note": note,
     }
     ledger["positions"].insert(0, pos)
@@ -113,7 +117,7 @@ def paper_buy(
     return pos
 
 
-def paper_sell(trade_id: int, sell_price: float, reason: str = "手动模拟平仓") -> Dict:
+def paper_sell(trade_id: int, sell_price: float, reason: str = "SW3机械平仓") -> Dict:
     ledger = load_ledger()
     sell_price = round(float(sell_price), 2)
     if sell_price <= 0:
@@ -169,10 +173,27 @@ def get_portfolio_snapshot(fetch_live: bool = True) -> Dict:
     for p in ledger["positions"]:
         q = quotes.get(p["code"], {})
         cur_p = float(q.get("price") or p["buy_price"])
+        bp = float(p["buy_price"])
         mkt_val = round(cur_p * p["shares"], 2)
         holdings_value += mkt_val
         unreal_pnl = round(mkt_val - p["cost"] - p["buy_fee"], 2)
         unreal_pct = round(unreal_pnl / (p["cost"] + p["buy_fee"]) * 100.0, 2) if p["cost"] > 0 else 0.0
+
+        half_tp = float(p.get("half_tp") or round(bp * 1.04, 2))
+        full_tp = float(p.get("full_tp") or round(bp * 1.07, 2))
+        close_stop = float(p.get("close_stop") or round(bp * 0.97, 2))
+        nuke_stop = float(p.get("stop_loss") or round(bp * 0.935, 2))
+
+        sw3_alert = ""
+        if cur_p >= full_tp:
+            sw3_alert = "🎯 触+7%全清线(非涨停全清)"
+        elif cur_p >= half_tp:
+            sw3_alert = "💰 触+4%卖半线(余半抬+0.3%保本)"
+        elif cur_p <= nuke_stop:
+            sw3_alert = "🚨 触-6.5%硬核损线"
+        elif cur_p <= close_stop:
+            sw3_alert = "⚠️ 破-3%线(14:55不收回砍)"
+
         enriched_positions.append({
             **p,
             "cur_price": cur_p,
@@ -180,7 +201,12 @@ def get_portfolio_snapshot(fetch_live: bool = True) -> Dict:
             "market_value": mkt_val,
             "unreal_pnl": unreal_pnl,
             "unreal_pct": unreal_pct,
-            "hit_stop": cur_p <= p["stop_loss"],
+            "half_tp": half_tp,
+            "be_stop": float(p.get("be_stop") or round(bp * 1.003, 2)),
+            "full_tp": full_tp,
+            "close_stop": close_stop,
+            "hit_stop": cur_p <= nuke_stop,
+            "sw3_alert": sw3_alert,
         })
 
     total_equity = round(ledger["cash"] + holdings_value, 2)

@@ -1,16 +1,14 @@
 """
-核心指标与公式定义：
-  - 承接 / 实体位 / 气质标签（含昨日炸板→强转弱）
-  - 低吸长腿 8（修复回撤误杀龙头 Bug）
-  - 反核标 8（补齐强趋势中阳反常低开盲区）
-  - 上方 10% 筹码峰套牢压力（真实换手衰减近似）
-  - 均量线体制（EMA5 > EMA60）
-  - 融合版硬风控红线（20日涨幅 ≥ 85% 等）
-  - 深洗✓ & B 池打分
+方案 A（稳健翻倍共振双核）核心指标与公式引擎：
+  1. 引擎 ①「极品 P2 · 跳空双盾」：昨日跳空≥1%不补昨高 + 强收≥0.60 + 市值≤80亿 + ov05≤12% + 防大面双盾
+  2. 引擎 ②「极品 P3 · 微盘双盾」：昨日温和起势阳3.6~8.8% + 量比1.05~2.0 + 换手2.5~9% + 市值≤25亿 + ov05≤12% + 防大面双盾
+  3. 09:25 实时盘口掐尖打分：综合引擎底分 + ov05轻套 + 微盘溢价 + 委比/低开抢筹气质 + 轨迹抢筹
+  4. 保留上方筹码 ov05 / ov10、防大面双盾、均量体制等全部诊断指标供 K 线评价弹窗展示
 """
 
 import math
-from typing import Dict, List, Tuple
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 from config import CFG
 
 
@@ -39,10 +37,7 @@ def _ema(values: List[float], span: int) -> float:
 
 
 def calc_vol_regime(daily_bars: List[Dict]) -> Tuple[bool, float]:
-    """
-    均量线体制：比较成交量 EMA5 与 EMA60。
-    返回 (is_active, ratio = EMA5 / EMA60)。
-    """
+    """均量线体制：比较成交量 EMA5 与 EMA60"""
     vols = [float(b.get("volume", 0.0) or 0.0) for b in daily_bars]
     if len(vols) < 10 or sum(vols) <= 0:
         return True, 1.0
@@ -50,85 +45,51 @@ def calc_vol_regime(daily_bars: List[Dict]) -> Tuple[bool, float]:
     e_slow = _ema(vols[-CFG["vol_ema_slow"]:], CFG["vol_ema_slow"])
     if e_slow <= 0:
         return True, 1.0
-    ratio = round(e_fast / e_slow, 2)
-    return e_fast > e_slow, ratio
+    return e_fast > e_slow, round(e_fast / e_slow, 2)
 
 
-def calc_upper_chip_pressure(daily_bars: List[Dict], open_price: float) -> Tuple[float, str]:
+def calc_ov_band(daily_bars: List[Dict], open_price: float, band_pct: float = 0.05) -> float:
     """
-    估算上方 10% 筹码峰套牢压力（基于近 60 日成交量加权 + 时间衰减）：
-    统计落在 (open_price, open_price * 1.10] 区间的历史成本占比。
-    返回 (upper_ratio 0~1, label: '筹码干净' / '中性' / '重套牢')
+    计算近 60 日衰减成交量落在 (open_price, open_price * (1 + band_pct)] 上方套牢占比 (%)。
+    band_pct=0.05 -> ov05（方案 A 极致轻套核心标尺，红线 <= 12.0%）
     """
     if not daily_bars or open_price <= 0:
-        return 0.25, "中性"
-
-    window = daily_bars[-CFG["chip_lookback_days"]:]
+        return 25.0
+    window = daily_bars[-60:]
     n = len(window)
-    upper_bound = open_price * (1.0 + CFG["chip_upper_band_pct"])
-
+    ub = open_price * (1.0 + band_pct)
     total_w = 0.0
     upper_w = 0.0
-    # 近期权重高、远期按指数衰减（模拟换手洗盘衰减）
-    decay = 0.96
     for idx, b in enumerate(window):
         age = n - 1 - idx
         vol = float(b.get("volume", 1.0) or 1.0)
-        w = vol * (decay ** age)
+        w = vol * (0.96 ** age)
         lo = float(b["low"])
         hi = float(b["high"])
         if hi <= lo:
-            mid = float(b["close"])
-            overlap = 1.0 if (open_price < mid <= upper_bound) else 0.0
+            cl = float(b["close"])
+            ov = 1.0 if (open_price < cl <= ub) else 0.0
         else:
-            # 计算当日 [lo, hi] 与上方压力带 (open_price, upper_bound] 的重叠比例
-            ov_lo = max(lo, open_price)
-            ov_hi = min(hi, upper_bound)
-            overlap = max(0.0, ov_hi - ov_lo) / (hi - lo)
+            inter = min(hi, ub) - max(lo, open_price)
+            ov = max(0.0, inter) / (hi - lo)
         total_w += w
-        upper_w += w * overlap
+        upper_w += w * ov
+    return round((upper_w / total_w * 100.0), 1) if total_w > 0 else 25.0
 
-    ratio = round(upper_w / total_w, 3) if total_w > 0 else 0.25
-    if ratio <= CFG["chip_clean_threshold"]:
+
+def calc_upper_chip_pressure(daily_bars: List[Dict], open_price: float) -> Tuple[float, str]:
+    """返回 (ov05比例 0~1, 筹码标签)"""
+    ov05_pct = calc_ov_band(daily_bars, open_price, band_pct=0.05)
+    ratio = round(ov05_pct / 100.0, 3)
+    if ov05_pct <= 8.0:
+        label = "极轻套✓"
+    elif ov05_pct <= CFG["ov05_max_pct"]:
         label = "筹码干净"
-    elif ratio >= CFG["chip_heavy_threshold"]:
+    elif ov05_pct >= 25.0:
         label = "重套牢"
     else:
         label = "中性"
     return ratio, label
-
-
-def check_veto_gates(daily_bars: List[Dict], open_price: float = 0.0) -> Tuple[bool, str]:
-    """
-    融合版硬风控红线 + 11,498 笔无偏验证「防大面双盾」（一票否决）：
-      1. 近 20 日累计涨幅 >= 85% -> 禁入（防接高位妖股顶）
-      2. 近 5 日累计涨幅  >= 25% -> 禁入（防大面盾1：避开短线高位退潮）
-      3. 开盘偏离 MA20    >= 20% -> 禁入（防大面盾2：避开半空高乖离接刀）
-    """
-    if len(daily_bars) >= 21:
-        c20 = float(daily_bars[-21]["close"])
-        c_last = float(daily_bars[-1]["close"])
-        if c20 > 0:
-            gain_20d = (c_last - c20) / c20 * 100.0
-            if gain_20d >= CFG["risk_max_20d_gain"]:
-                return False, f"硬风控:20日涨{gain_20d:.0f}%≥85%"
-
-    if len(daily_bars) >= 6:
-        c5 = float(daily_bars[-6]["close"])
-        c_last = float(daily_bars[-1]["close"])
-        if c5 > 0:
-            gain_5d = (c_last - c5) / c5 * 100.0
-            if gain_5d >= CFG["risk_max_5d_gain"]:
-                return False, f"防大面盾1:5日涨{gain_5d:.1f}%≥25%"
-
-    if len(daily_bars) >= 20 and open_price > 0:
-        ma20 = sum(float(b["close"]) for b in daily_bars[-20:]) / 20.0
-        if ma20 > 0:
-            bias20 = (open_price - ma20) / ma20 * 100.0
-            if bias20 >= CFG["risk_max_bias20"]:
-                return False, f"防大面盾2:偏离MA20达+{bias20:.1f}%≥20%"
-
-    return True, "通过"
 
 
 def classify_temperament(
@@ -137,190 +98,270 @@ def classify_temperament(
     weibi: float,
     prev_broken_board: bool = False,
 ) -> str:
-    """
-    「气质」标签（15/15 样本零例外对齐截图规则）：
-    昨日触板/涨停（含炸板）低开直接记「强转弱」，不做低开抢筹二次判定。
-    """
-    touched_limit_up = prev_limit_up or prev_broken_board
-    if touched_limit_up:
+    """09:25 实时盘口气质判定"""
+    if prev_limit_up or prev_broken_board:
         if gap_pct >= 3.0:
             return "强转强"
         if gap_pct < 0:
             return "强转弱"
         return "平"
-
     if gap_pct >= 5.0:
         return "弱转强"
-
     if gap_pct <= CFG["temper_gap_threshold"]:
         if weibi >= CFG["weibi_grab_chip"]:
             return "低开抢筹"
         if weibi >= CFG["weibi_support"]:
             return "低开承接"
         return "弱转弱"
-
     return "平"
 
 
-def check_long_leg(daily_bars: List[Dict], gap_pct: float, vol_ratio: float, weibi: float) -> Tuple[bool, str]:
+def extract_t1_features(daily_bars: List[Dict], open_price: float, fmv_yi: float, ltag_wan: float = 0.0) -> Optional[Dict]:
     """
-    「低吸长腿 8」公式（偏日 K 形态结构）：
-    近 10 日有大阳/涨停 + 未破位过深（允许 0% ~ -18%，不误杀刚涨停分歧龙头）+ 近 5 日有长下影 + 今日低开量比达标。
+    基于严格 T-1 历史日 K（不含今日）+ 今日开盘价，计算方案 A 全部正交特征。
     """
-    if len(daily_bars) < 5:
-        return False, "日K不足"
-
-    recent = daily_bars[-CFG["ll_active_lookback"]:]
-    prev = daily_bars[-1]
-
-    has_active = any(b["pct_chg"] >= CFG["ll_big_yang_pct"] for b in recent)
-    if not has_active:
-        return False, "近期无活跃大阳"
-
-    max_high = max(b["high"] for b in recent)
-    pullback_pct = (prev["close"] - max_high) / max_high * 100.0 if max_high > 0 else 0.0
-    if pullback_pct < CFG["ll_pullback_max_depth"]:
-        return False, f"破位过深({pullback_pct:.1f}%)"
-
-    def lower_shadow_ratio(b: Dict) -> float:
-        amp = b["high"] - b["low"]
-        if amp <= 0:
-            return 0.0
-        body_low = min(b["open"], b["close"])
-        return (body_low - b["low"]) / amp
-
-    shadow_ok = any(
-        lower_shadow_ratio(b) >= CFG["ll_lower_shadow_min"]
-        for b in daily_bars[-5:]
-    )
-    if not shadow_ok:
-        return False, "无明显长下影"
-
-    if not (CFG["gap_min"] <= gap_pct <= CFG["gap_max"]):
-        return False, "非低开区间"
-    if vol_ratio < CFG["ll_vol_ratio_min"]:
-        return False, f"量比偏低({vol_ratio:.1f})"
-
-    return True, f"回撤{pullback_pct:.1f}%+长下影+量比{vol_ratio:.1f}"
-
-
-def check_anti_nuke(
-    daily_bars: List[Dict],
-    gap_pct: float,
-    weibi: float,
-    prev_broken_board: bool = False,
-) -> Tuple[bool, str]:
-    """
-    「反核标 8」公式（偏情绪与强分歧博弈）：
-      1. 昨日重挫/连跌/炸板（恐慌宣泄）
-      2. 或昨日刚大涨/涨停(>=7%)今日强分歧低开
-      3. 【补齐盲区】或近 20 日强趋势人气股(>=25%)昨日收中阳(>=3.5%)今日反常低开（如 12-23 峨眉山A / 12-25 英洛华）
-    """
-    if len(daily_bars) < 3:
-        return False, "日K不足"
+    if len(daily_bars) < 62 or open_price <= 0:
+        return None
 
     prev = daily_bars[-1]
     prev2 = daily_bars[-2]
-    two_day_drop = prev["pct_chg"] + prev2["pct_chg"]
+    pc = float(prev["close"])
+    po = float(prev["open"])
+    ph = float(prev["high"])
+    pl = float(prev["low"])
+    pv = float(prev.get("volume", 0.0) or 0.0)
+    prev_pct = float(prev.get("pct_chg", 0.0) or 0.0)
+    if pc <= 0:
+        return None
 
-    gain_20d = 0.0
-    if len(daily_bars) >= 21 and daily_bars[-21]["close"] > 0:
-        gain_20d = (prev["close"] - daily_bars[-21]["close"]) / daily_bars[-21]["close"] * 100.0
+    gap_pct = (open_price - pc) / pc * 100.0
+    prev_amp = max(ph - pl, 0.001)
+    prev_close_pos = (pc - pl) / prev_amp
+    prev_is_zt = (prev_pct >= 9.5) and (abs(pc - ph) <= max(0.02, pc * 0.002))
 
-    strong_trend_divergence = (
-        gain_20d >= CFG["an_strong_trend_20d"]
-        and prev["pct_chg"] >= CFG["an_strong_yang_pct"]
-    )
+    # 昨日相对前日最高价的跳空幅度与是否不补缺口
+    h2 = float(prev2["high"])
+    prev_gap_vs_h2 = ((po / h2 - 1.0) * 100.0) if h2 > 0 else -99.0
+    gap_no_fill = (prev_gap_vs_h2 >= CFG["p2_gap_up_min_pct"]) and (pl >= h2 * 0.999)
 
-    divergence_ok = (
-        prev["pct_chg"] <= CFG["an_drop_pct"]
-        or two_day_drop <= -5.5
-        or prev_broken_board
-        or prev["pct_chg"] >= 7.0
-        or strong_trend_divergence
-    )
-    if not divergence_ok:
-        return False, "昨日无恐慌/强分歧"
+    # 昨日相对前 5 日均量 vr5
+    vols_5 = [float(b.get("volume", 0.0) or 0.0) for b in daily_bars[-6:-1]]
+    avg_v5 = sum(vols_5) / len(vols_5) if vols_5 else 0.0
+    prev_vr5 = (pv / avg_v5) if avg_v5 > 0 else 1.0
 
-    if gap_pct < CFG["an_gap_min"] or gap_pct > CFG["gap_max"]:
-        return False, f"开盘幅度越界({gap_pct:.2f}%)"
+    # 昨日换手率 (%)：优先用精确流通股本 ltag_wan，否则用 fmv_yi / pc 反推流通股本(万股)
+    eff_ltag_wan = ltag_wan if ltag_wan > 0 else ((fmv_yi * 10000.0 / pc) if (fmv_yi > 0 and pc > 0) else 0.0)
+    # 注意：腾讯日 K 成交量单位为手（=100股），换手% = vol_hand / ltag_wan
+    prev_turn = (pv / eff_ltag_wan) if eff_ltag_wan > 0 else 4.0
 
-    if weibi < CFG["an_weibi_min"]:
-        return False, f"委比偏弱({weibi:.1f}%)"
+    # 近 20 日日均成交额 (万)
+    amts_20 = []
+    for b in daily_bars[-20:]:
+        bv = float(b.get("volume", 0.0) or 0.0)
+        b_avg_p = (float(b["open"]) + float(b["high"]) + float(b["low"]) + float(b["close"])) * 0.25
+        amts_20.append(bv * b_avg_p / 100.0)
+    avg_amt20_wan = sum(amts_20) / len(amts_20) if amts_20 else 0.0
 
-    if prev_broken_board:
-        tag = "炸板反核"
-    elif strong_trend_divergence:
-        tag = f"强趋势中阳({prev['pct_chg']:+.1f}%)反常低开"
-    elif prev["pct_chg"] >= 7.0:
-        tag = f"昨大涨({prev['pct_chg']:+.1f}%)分歧低开"
-    else:
-        tag = f"昨跌{prev['pct_chg']:.1f}%反核"
-    return True, f"{tag}+开{gap_pct:.2f}%+委比{weibi:.0f}%"
+    # 60日涨幅 / 5日涨幅 / 开盘偏离 MA20 / 距60日高点空间
+    c60 = float(daily_bars[-61]["close"])
+    g60 = ((pc - c60) / c60 * 100.0) if c60 > 0 else 0.0
+    c5 = float(daily_bars[-6]["close"])
+    g5 = ((pc - c5) / c5 * 100.0) if c5 > 0 else 0.0
+    ma20 = sum(float(b["close"]) for b in daily_bars[-20:]) / 20.0
+    bias20 = ((open_price - ma20) / ma20 * 100.0) if ma20 > 0 else 0.0
+    hi60 = max(float(b["high"]) for b in daily_bars[-60:])
+    space60 = ((hi60 - open_price) / open_price * 100.0) if open_price > 0 else 0.0
+
+    ov05 = calc_ov_band(daily_bars, open_price, band_pct=0.05)
+
+    return {
+        "prev_pct": round(prev_pct, 2),
+        "prev_close_pos": round(prev_close_pos, 2),
+        "prev_is_zt": prev_is_zt,
+        "prev_gap_vs_h2": round(prev_gap_vs_h2, 2),
+        "gap_no_fill": gap_no_fill,
+        "prev_vr5": round(prev_vr5, 2),
+        "prev_turn": round(prev_turn, 2),
+        "avg_amt20_wan": round(avg_amt20_wan, 0),
+        "g60": round(g60, 1),
+        "g5": round(g5, 1),
+        "bias20": round(bias20, 1),
+        "space60": round(space60, 1),
+        "ov05": ov05,
+        "gap_pct": round(gap_pct, 2),
+        "fmv_yi": round(fmv_yi, 1),
+    }
 
 
-def check_deep_wash(
-    hits: List[str],
-    gap_pct: float,
-    weibi: float,
-    chengjie: float,
-    vol_ratio: float,
-) -> bool:
+def check_plan_a_engines(
+    daily_bars: List[Dict],
+    open_price: float,
+    fmv_yi: float,
+    ltag_wan: float = 0.0,
+) -> Tuple[List[str], List[str], Optional[Dict]]:
     """
-    「深洗✓」严选标记（对齐 12-22/23/24 仅 2/15 命中特征）：
-    双中 + 竞价 <= -2.5% + 委比 >= 70% + (承接 >= 0.70% 或 量比 >= 15)
+    方案 A 稳健翻倍双引擎严格判定：
+      - 引擎 ①：极品 P2 · 跳空双盾（7年盲测 74.4% 胜率 / PF 3.43）
+      - 引擎 ②：极品 P3 · 微盘双盾（7年单引擎 +110.6% / 最大回撤 -16.2%）
+    返回 (hits_list, reasons_list, feat_dict)
     """
-    if CFG["dw_require_both_hits"] and len(hits) < 2:
-        return False
-    if gap_pct > CFG["dw_gap_max"]:
-        return False
-    if weibi < CFG["dw_weibi_min"]:
-        return False
-    return chengjie >= CFG["dw_chengjie_min"] or vol_ratio >= CFG["dw_vr_min"]
+    feat = extract_t1_features(daily_bars, open_price, fmv_yi, ltag_wan=ltag_wan)
+    if feat is None:
+        return [], [], None
+
+    hits: List[str] = []
+    reasons: List[str] = []
+
+    # 通用前置硬闸：开盘价、低开区间、日均流动性、极轻套 ov05<=12%、空间>=4%、昨日非涨停
+    if not (CFG["price_min"] <= open_price <= CFG["price_max"]):
+        return [], [], feat
+    if not (CFG["gap_min"] <= feat["gap_pct"] <= CFG["gap_max"]):
+        return [], [], feat
+    if feat["avg_amt20_wan"] < CFG["min_avg_amt20_wan"]:
+        return [], [], feat
+    if feat["ov05"] > CFG["ov05_max_pct"] or feat["space60"] < CFG["space60_min_pct"]:
+        return [], [], feat
+    if feat["prev_is_zt"]:
+        return [], [], feat
+
+    # 引擎 ①：极品 P2 · 跳空双盾
+    if (
+        feat["gap_no_fill"]
+        and feat["prev_close_pos"] >= CFG["p2_close_pos_min"]
+        and CFG["fmv_min_yi"] <= fmv_yi <= CFG["p2_fmv_max_yi"]
+        and feat["g60"] <= CFG["p2_g60_max"]
+        and feat["g5"] < CFG["p2_g5_max"]
+        and feat["bias20"] < CFG["p2_bias20_max"]
+    ):
+        hits.append("极品P2·跳空双盾")
+        reasons.append(
+            f"昨跳空+{feat['prev_gap_vs_h2']:.1f}%不补缺+强收{feat['prev_close_pos']:.2f}+轻套ov05={feat['ov05']:.1f}%+双盾通过"
+        )
+
+    # 引擎 ②：极品 P3 · 微盘双盾
+    if (
+        CFG["p3_pct_min"] <= feat["prev_pct"] <= CFG["p3_pct_max"]
+        and feat["prev_close_pos"] >= CFG["p3_close_pos_min"]
+        and CFG["p3_vr5_min"] <= feat["prev_vr5"] <= CFG["p3_vr5_max"]
+        and CFG["p3_turn_min"] <= feat["prev_turn"] <= CFG["p3_turn_max"]
+        and CFG["fmv_min_yi"] <= fmv_yi <= CFG["p3_fmv_max_yi"]
+        and feat["g60"] <= CFG["p3_g60_max"]
+        and feat["g5"] < CFG["p3_g5_max"]
+        and feat["bias20"] < CFG["p3_bias20_max"]
+    ):
+        hits.append("极品P3·微盘双盾")
+        reasons.append(
+            f"昨起势+{feat['prev_pct']:.1f}%+量比{feat['prev_vr5']:.2f}x+换手{feat['prev_turn']:.1f}%+微盘{fmv_yi:.0f}亿+ov05={feat['ov05']:.1f}%"
+        )
+
+    return hits, reasons, feat
 
 
-def score_b_pool(
+def score_plan_a(
     hits: List[str],
+    feat: Dict,
     temperament: str,
-    gap_pct: float,
-    vol_ratio: float,
     weibi: float,
-    market_temp: float,
     track_score: float = 0.0,
-    chip_label: str = "中性",
-    vol_ema_active: bool = True,
+    weekday: Optional[int] = None,
 ) -> int:
     """
-    B 池综合排序指数（0~99）：
-    对齐 15 样本反推模型（R² ≈ 0.981），并叠加上方筹码压力与均量体制微调。
+    方案 A 09:25 共振日掐尖综合分（0~99）：
+    当多票共振日出现 2~10 只达标票时，结合【引擎纯度 + ov05极轻套 + 微盘优势 + 09:25 实时委比抢筹】挑出前 2 名锁进黄金 1~2 仓！
     """
-    score = CFG["score_base"]
+    if weekday is None:
+        weekday = datetime.now().isoweekday()
 
-    if "低吸长腿 8" in hits:
-        score += CFG["score_hit_long_leg"]
-    if "反核标 8" in hits:
-        score += CFG["score_hit_anti_nuke"]
+    score = 62.0
+    if len(hits) >= 2:
+        score += 14.0  # P2+P3 双响炮极品
+    elif "极品P2·跳空双盾" in hits:
+        score += 10.0 + (4.0 if weekday in (4, 5) else 0.0)
+    elif "极品P3·微盘双盾" in hits:
+        score += 11.0
 
-    depth = max(0.0, min(CFG["score_gap_depth_cap"], -gap_pct))
-    score += depth * CFG["score_gap_depth_coef"]
+    # 上方套牢越轻越加分 (ov05 ∈ [0, 12])
+    ov05 = float(feat.get("ov05", 10.0))
+    score += max(0.0, (12.0 - ov05) * 0.9)
 
-    score += min(14.0, math.log1p(max(0.0, vol_ratio)) * CFG["score_vr_log_coef"])
-
-    if temperament == "低开抢筹":
-        score += CFG["score_grab_chip_bonus"]
-    elif temperament == "低开承接":
+    # 市值越轻弹性越强
+    fmv = float(feat.get("fmv_yi", 25.0))
+    if fmv <= 20.0:
+        score += 5.0
+    elif fmv <= 30.0:
         score += 3.0
 
-    score += track_score * CFG["score_track_weight"]
-    score += market_temp * CFG["score_temp_coef"]
+    # 09:25 实时盘口委比与抢筹气质（把我们做的 09:25 竞价能力用在共振掐尖刀刃上！）
+    if temperament == "低开抢筹" or weibi >= 70.0:
+        score += 8.0
+    elif temperament == "低开承接" or weibi >= 40.0:
+        score += 4.0
+    elif weibi < -30.0:
+        score -= 4.0
 
-    # 筹码峰上方压力 & 均量体制修正
-    if chip_label == "筹码干净":
-        score += CFG["score_chip_clean_bonus"]
-    elif chip_label == "重套牢":
-        score += CFG["score_chip_heavy_penalty"]
+    score += max(-3.0, min(6.0, track_score * 0.5))
+    return int(round(max(1, min(99, score))))
 
-    if vol_ema_active:
-        score += CFG["score_vol_ema_bonus"]
 
+# ================= 以下函数保留向后兼容（供历史回测脚本调用） =================
+
+def check_veto_gates(daily_bars: List[Dict], open_price: float = 0.0) -> Tuple[bool, str]:
+    if len(daily_bars) >= 21:
+        c20 = float(daily_bars[-21]["close"])
+        c_last = float(daily_bars[-1]["close"])
+        if c20 > 0 and (c_last - c20) / c20 * 100.0 >= CFG["risk_max_20d_gain"]:
+            return False, "硬风控:20日涨>=85%"
+    if len(daily_bars) >= 6:
+        c5 = float(daily_bars[-6]["close"])
+        c_last = float(daily_bars[-1]["close"])
+        if c5 > 0 and (c_last - c5) / c5 * 100.0 >= CFG["risk_max_5d_gain"]:
+            return False, "防大面盾1:5日涨>=20%"
+    if len(daily_bars) >= 20 and open_price > 0:
+        ma20 = sum(float(b["close"]) for b in daily_bars[-20:]) / 20.0
+        if ma20 > 0 and (open_price - ma20) / ma20 * 100.0 >= CFG["risk_max_bias20"]:
+            return False, "防大面盾2:偏离MA20>=20%"
+    return True, "通过"
+
+
+def check_long_leg(daily_bars: List[Dict], gap_pct: float, vol_ratio: float, weibi: float) -> Tuple[bool, str]:
+    if len(daily_bars) < 5:
+        return False, "日K不足"
+    recent = daily_bars[-CFG["ll_active_lookback"]:]
+    prev = daily_bars[-1]
+    if not any(b["pct_chg"] >= CFG["ll_big_yang_pct"] for b in recent):
+        return False, "近期无大阳"
+    max_high = max(b["high"] for b in recent)
+    pb = (prev["close"] - max_high) / max_high * 100.0 if max_high > 0 else 0.0
+    if pb < CFG["ll_pullback_max_depth"]:
+        return False, "破位过深"
+    if not any(((min(b["open"], b["close"]) - b["low"]) / (b["high"] - b["low"]) >= CFG["ll_lower_shadow_min"])
+               for b in daily_bars[-5:] if b["high"] > b["low"]):
+        return False, "无长下影"
+    if not (CFG["gap_min"] <= gap_pct <= CFG["gap_max"]) or vol_ratio < CFG["ll_vol_ratio_min"]:
+        return False, "开盘或量比不达标"
+    return True, f"回撤{pb:.1f}%+长下影"
+
+
+def check_anti_nuke(daily_bars: List[Dict], gap_pct: float, weibi: float, prev_broken_board: bool = False) -> Tuple[bool, str]:
+    if len(daily_bars) < 3:
+        return False, "日K不足"
+    prev, prev2 = daily_bars[-1], daily_bars[-2]
+    two_day_drop = prev["pct_chg"] + prev2["pct_chg"]
+    gain_20d = ((prev["close"] - daily_bars[-21]["close"]) / daily_bars[-21]["close"] * 100.0) if (len(daily_bars) >= 21 and daily_bars[-21]["close"] > 0) else 0.0
+    ok = prev["pct_chg"] <= CFG["an_drop_pct"] or two_day_drop <= -5.5 or prev_broken_board or prev["pct_chg"] >= 7.0 or (gain_20d >= CFG["an_strong_trend_20d"] and prev["pct_chg"] >= CFG["an_strong_yang_pct"])
+    if not ok or gap_pct < CFG["an_gap_min"] or gap_pct > CFG["gap_max"] or weibi < CFG["an_weibi_min"]:
+        return False, "不满足反核"
+    return True, f"分歧低开{gap_pct:.2f}%"
+
+
+def check_deep_wash(hits: List[str], gap_pct: float, weibi: float, chengjie: float, vol_ratio: float) -> bool:
+    return (len(hits) >= 2) and (gap_pct <= CFG["dw_gap_max"]) and (weibi >= CFG["dw_weibi_min"]) and (chengjie >= CFG["dw_chengjie_min"] or vol_ratio >= CFG["dw_vr_min"])
+
+
+def score_b_pool(hits, temperament, gap_pct, vol_ratio, weibi, market_temp, track_score=0.0, chip_label="中性", vol_ema_active=True) -> int:
+    score = CFG["score_base"] + (CFG["score_hit_long_leg"] if "低吸长腿 8" in hits else 0.0) + (CFG["score_hit_anti_nuke"] if "反核标 8" in hits else 0.0)
+    score += max(0.0, min(CFG["score_gap_depth_cap"], -gap_pct)) * CFG["score_gap_depth_coef"]
+    score += min(14.0, math.log1p(max(0.0, vol_ratio)) * CFG["score_vr_log_coef"])
+    if temperament == "低开抢筹":
+        score += CFG["score_grab_chip_bonus"]
     return int(round(max(0, min(99, score))))
