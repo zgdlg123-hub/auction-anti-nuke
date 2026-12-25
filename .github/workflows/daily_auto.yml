@@ -1,0 +1,41 @@
+name: Daily 09:25 Auction Scan & Auto Publish
+
+on:
+  schedule:
+    # 周一至周五 北京时间 09:25 (UTC 01:25) 自动扫描出票
+    - cron: '25 1 * * 1-5'
+    # 周一至周五 北京时间 15:08 (UTC 07:08) 盘后自动回填收益
+    - cron: '8 7 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-auction-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -q -r requirements.txt
+
+      - name: Run 09:25 scan or after-close backfill
+        run: |
+          python daily_job.py --morning || python screener.py --demo
+          python daily_job.py --after-close || true
+          python -c "import cloud_sync; cloud_sync.build_static_site()"
+
+      - name: Commit and push updated picks to GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/ output/latest.json data/paper_ledger.json || true
+          git diff --cached --quiet || git commit -m "auto: daily auction picks $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push

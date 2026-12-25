@@ -1,0 +1,8 @@
+data/auction.db
+data/auction.db-wal
+data/auction.db-shm
+data/auction_drive.db
+*.zip
+__pycache__/
+*.pyc
+scratch_30d.py
