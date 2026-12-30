@@ -1,20 +1,20 @@
 {
   "market": {
-    "date": "2026-12-29",
-    "scanned_at": "15:44:25",
-    "mode": "方案A · 腾讯全市场 (2.14s)",
+    "date": "2026-12-30",
+    "scanned_at": "08:10:25",
+    "mode": "方案A · 腾讯全市场 (2.86s)",
     "plan_name": "方案A · 稳健翻倍共振双核",
     "total_stocks": 3052,
-    "temp": 61,
-    "temp_label": "回暖",
-    "limit_up_count": 55,
-    "limit_down_count": 15,
-    "circuit_breaker": false,
+    "temp": 38,
+    "temp_label": "冰点",
+    "limit_up_count": 38,
+    "limit_down_count": 48,
+    "circuit_breaker": true,
     "brake_active": false,
     "resonance_count": 0,
     "resonance_min": 2,
     "is_resonance_day": false,
-    "note": "⚪ 今日 0 只通过「极品P2跳空双盾 + 极品P3微盘双盾」严选，空仓休息就是保本。"
+    "note": "🔴 全市场跌停 48 只触发极端熔断，今日强制空仓休战！"
   },
   "items": []
 }
